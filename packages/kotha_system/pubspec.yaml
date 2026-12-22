@@ -1,0 +1,19 @@
+name: kotha_system
+description: Local Android bridge plugin for Kotha (works on UI and headless background isolates).
+version: 1.0.0
+publish_to: "none"
+
+environment:
+  sdk: ">=3.5.0 <4.0.0"
+  flutter: ">=3.24.0"
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.krittika.kotha.system
+        pluginClass: KothaSystemPlugin
+
+dependencies:
+  flutter:
+    sdk: flutter

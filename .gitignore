@@ -1,0 +1,32 @@
+# Environment & Secrets
+.env
+.env.*
+*.env
+
+# Android Signing & Local Config
+*.jks
+*.keystore
+key.properties
+android/key.properties
+android/local.properties
+android/app/upload-keystore.jks
+
+# Flutter / Dart Build Artifacts
+build/
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+coverage/
+**/doc/api/
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+
+# EGM Planning Scratch (kept local)
+.egm/
