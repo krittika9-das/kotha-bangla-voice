@@ -78,7 +78,10 @@ class _FakeOffline extends OfflineTtsClient {
 void main() {
   late Directory cacheDir;
 
-  setUpAll(() => sqfliteFfiInit());
+  setUpAll(() {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    sqfliteFfiInit();
+  });
 
   setUp(() async {
     AppDatabase.configureForTesting(
