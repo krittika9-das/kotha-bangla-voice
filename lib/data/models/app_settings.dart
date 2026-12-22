@@ -1,4 +1,4 @@
-import '../core/constants.dart';
+import '../../core/constants.dart';
 
 class AppSettings {
   const AppSettings({

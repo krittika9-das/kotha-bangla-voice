@@ -93,6 +93,7 @@ class EdgeTtsClient {
         },
       ).timeout(timeout);
 
+      // Closed in finally block below.
       channel = IOWebSocketChannel(ws);
 
       final sub = channel.stream.listen(
