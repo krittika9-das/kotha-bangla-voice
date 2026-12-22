@@ -34,17 +34,25 @@ class KothaSystemPlugin :
     private lateinit var eventChannel: EventChannel
     private var activity: Activity? = null
     private var eventSink: EventChannel.EventSink? = null
+    private var isStopReceiverRegistered = false
+    private var isDetached = false
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor()
 
     private val stopReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context?, intent: Intent?) {
             if (intent?.action == ACTION_STOP_PLAYBACK_EVENT) {
-                eventSink?.success(true)
+                mainHandler.post {
+                    if (!isDetached) {
+                        eventSink?.success(true)
+                    }
+                }
             }
         }
     }
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        isDetached = false
         context = binding.applicationContext
         methodChannel = MethodChannel(binding.binaryMessenger, "com.krittika.kotha/system")
         methodChannel.setMethodCallHandler(this)
@@ -53,6 +61,8 @@ class KothaSystemPlugin :
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        isDetached = true
+        unregisterStopReceiverSafely()
         methodChannel.setMethodCallHandler(null)
         eventChannel.setStreamHandler(null)
         executor.shutdown()
@@ -60,22 +70,31 @@ class KothaSystemPlugin :
 
     override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
         eventSink = events
-        val filter = IntentFilter(ACTION_STOP_PLAYBACK_EVENT)
-        ContextCompat.registerReceiver(
-            context,
-            stopReceiver,
-            filter,
-            ContextCompat.RECEIVER_NOT_EXPORTED,
-        )
+        if (!isStopReceiverRegistered) {
+            val filter = IntentFilter(ACTION_STOP_PLAYBACK_EVENT)
+            ContextCompat.registerReceiver(
+                context,
+                stopReceiver,
+                filter,
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+            isStopReceiverRegistered = true
+        }
     }
 
     override fun onCancel(arguments: Any?) {
+        unregisterStopReceiverSafely()
+        eventSink = null
+    }
+
+    private fun unregisterStopReceiverSafely() {
+        if (!isStopReceiverRegistered) return
         try {
             context.unregisterReceiver(stopReceiver)
         } catch (_: IllegalArgumentException) {
             // Already unregistered.
         }
-        eventSink = null
+        isStopReceiverRegistered = false
     }
 
     override fun onAttachedToActivity(binding: ActivityPluginBinding) {
@@ -187,8 +206,11 @@ class KothaSystemPlugin :
                     } catch (_: Exception) {
                         label = null
                     }
-                    val mainHandler = android.os.Handler(context.mainLooper)
-                    mainHandler.post { result.success(label) }
+                    mainHandler.post {
+                        if (!isDetached) {
+                            result.success(label)
+                        }
+                    }
                 }
             }
             "startMediaService" -> {

@@ -92,23 +92,27 @@ class SchedulerService {
   }
 
   Future<void> scheduleTask(TaskItem task, {DateTime? nowLocal}) async {
-    await AndroidAlarmManager.cancel(task.alarmId);
-    final next = computeNextTaskOccurrence(task, nowLocal: nowLocal ?? DateTime.now());
-    if (next == null) return;
+    try {
+      await AndroidAlarmManager.cancel(task.alarmId);
+      final next = computeNextTaskOccurrence(task, nowLocal: nowLocal ?? DateTime.now());
+      if (next == null) return;
 
-    await AndroidAlarmManager.oneShotAt(
-      next,
-      task.alarmId,
-      onTaskAlarm,
-      alarmClock: true,
-      exact: true,
-      wakeup: true,
-      rescheduleOnReboot: true,
-      params: <String, dynamic>{
-        'kind': 'task',
-        'taskId': task.id,
-      },
-    );
+      await AndroidAlarmManager.oneShotAt(
+        next,
+        task.alarmId,
+        onTaskAlarm,
+        alarmClock: true,
+        exact: true,
+        wakeup: true,
+        rescheduleOnReboot: true,
+        params: <String, dynamic>{
+          'kind': 'task',
+          'taskId': task.id,
+        },
+      );
+    } catch (_) {
+      // Exact alarm permission revoked or OEM denial; handled via degraded mode UI.
+    }
   }
 
   Future<void> cancelTask(TaskItem task) async {

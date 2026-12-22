@@ -50,6 +50,7 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver {
   bool _loading = true;
   bool _weatherLoading = false;
   int? _playingTaskId;
+  String? _loadError;
 
   AppSettings _settings = AppSettings.defaults(
     BanglaFormatter.utcPeriodKey(DateTime.now().toUtc()),
@@ -106,39 +107,48 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _loadAll() async {
-    final settings = await _prefsRepo.loadSettings();
-    final creds = await _secureStore.readCredentials();
-    final tasks = await _taskRepo.getAllTasks();
-    final checks = await _weatherRepo.getRecentChecks(limit: 20);
-    final latest = checks.isNotEmpty ? checks.first : null;
-    final watchlist = latest != null
-        ? await _weatherRepo.getWatchlistForLocation(
-            latest.locationKey,
-            todayLocalIso: WeatherService.localTodayIso(DateTime.now()),
-          )
-        : const <WatchlistEntry>[];
-    final logs = await _eventLogRepo.getRecent(limit: 20);
-    final cacheBytes = await _audioCache.totalCacheBytes();
+    try {
+      final settings = await _prefsRepo.loadSettings().timeout(const Duration(seconds: 6));
+      final creds = await _secureStore.readCredentials().timeout(const Duration(seconds: 8));
+      final tasks = await _taskRepo.getAllTasks().timeout(const Duration(seconds: 6));
+      final checks = await _weatherRepo.getRecentChecks(limit: 20).timeout(const Duration(seconds: 6));
+      final latest = checks.isNotEmpty ? checks.first : null;
+      final watchlist = latest != null
+          ? await _weatherRepo.getWatchlistForLocation(
+              latest.locationKey,
+              todayLocalIso: WeatherService.localTodayIso(DateTime.now()),
+            )
+          : const <WatchlistEntry>[];
+      final logs = await _eventLogRepo.getRecent(limit: 20);
+      final cacheBytes = await _audioCache.totalCacheBytes();
 
-    if (!mounted) return;
-    setState(() {
-      _settings = settings;
-      _credentials = creds;
-      _tasks = tasks;
-      _recentChecks = checks;
-      _watchlist = watchlist;
-      _eventLog = logs;
-      _cacheBytes = cacheBytes;
-      _loading = false;
-    });
+      if (!mounted) return;
+      setState(() {
+        _settings = settings;
+        _credentials = creds;
+        _tasks = tasks;
+        _recentChecks = checks;
+        _watchlist = watchlist;
+        _eventLog = logs;
+        _cacheBytes = cacheBytes;
+        _loadError = null;
+        _loading = false;
+      });
 
-    if (!settings.privacyDisclosureSeen && !_privacyDialogShown && mounted) {
-      _privacyDialogShown = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        unawaited(_showPrivacyDisclosureDialog());
+      if (!settings.privacyDisclosureSeen && !_privacyDialogShown && mounted) {
+        _privacyDialogShown = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          unawaited(_showPrivacyDisclosureDialog());
+        });
+      }
+      unawaited(_refreshPermissions());
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadError = 'Failed to load local data: $e';
+        _loading = false;
       });
     }
-    unawaited(_refreshPermissions());
   }
 
   Future<void> _refreshPermissions() async {
@@ -351,6 +361,46 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver {
     if (_loading) {
       return const Scaffold(
         body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    if (_loadError != null) {
+      return Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  const Icon(Icons.error_outline_rounded, size: 48, color: Color(0xFFBA1A1A)),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'কথা চালু করতে সমস্যা হয়েছে',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    _loadError!,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 13, color: Color(0xFF475569)),
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    onPressed: () {
+                      setState(() {
+                        _loading = true;
+                        _loadError = null;
+                      });
+                      unawaited(_loadAll());
+                    },
+                    child: const Text('Retry'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       );
     }
 

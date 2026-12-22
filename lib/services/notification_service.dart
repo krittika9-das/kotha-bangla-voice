@@ -10,14 +10,27 @@ class NotificationService {
   static final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
   static bool _initialized = false;
+  static Future<void>? _initFuture;
 
   static final StreamController<String> routeController =
       StreamController<String>.broadcast();
 
-  static Future<void> initialize({bool isBackground = false}) async {
-    if (_initialized) return;
+  static Future<void> initialize({bool isBackground = false}) {
+    if (_initialized) return Future<void>.value();
+    final inFlight = _initFuture;
+    if (inFlight != null) return inFlight;
+    final future = _initializeInternal(isBackground: isBackground);
+    _initFuture = future;
+    future.whenComplete(() {
+      if (identical(_initFuture, future)) {
+        _initFuture = null;
+      }
+    });
+    return future;
+  }
 
-    const androidSettings = AndroidInitializationSettings('@drawable/ic_stat_kotha');
+  static Future<void> _initializeInternal({bool isBackground = false}) async {
+    const androidSettings = AndroidInitializationSettings('ic_stat_kotha');
     const settings = InitializationSettings(android: androidSettings);
 
     await _plugin.initialize(
@@ -103,7 +116,7 @@ class NotificationService {
       android: AndroidNotificationDetails(
         AppConstants.channelReminders,
         'Voice Task Reminders',
-        icon: '@drawable/ic_stat_kotha',
+        icon: 'ic_stat_kotha',
         importance: Importance.high,
         priority: Priority.high,
         playSound: false,
@@ -158,7 +171,7 @@ class NotificationService {
       android: AndroidNotificationDetails(
         AppConstants.channelRainAlerts,
         'Smart Rain Alerts',
-        icon: '@drawable/ic_stat_kotha',
+        icon: 'ic_stat_kotha',
         importance: Importance.high,
         priority: Priority.high,
         playSound: false,
@@ -202,7 +215,7 @@ class NotificationService {
       android: AndroidNotificationDetails(
         AppConstants.channelRainAlerts,
         'Smart Rain Alerts',
-        icon: '@drawable/ic_stat_kotha',
+        icon: 'ic_stat_kotha',
         importance: Importance.high,
         priority: Priority.high,
         playSound: false,

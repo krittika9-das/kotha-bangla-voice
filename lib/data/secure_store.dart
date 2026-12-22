@@ -1,6 +1,7 @@
+import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import '../../core/constants.dart';
+import '../core/constants.dart';
 import 'repositories/event_log_repository.dart';
 import 'repositories/prefs_repository.dart';
 
@@ -65,9 +66,17 @@ class SecureStore {
 
   Future<ElevenLabsCredentials> readCredentials() async {
     try {
-      final apiKey = (await _driver.read(_keyApiKey)) ?? '';
-      final voiceId = (await _driver.read(_keyVoiceId)) ?? '';
-      final modelId = (await _driver.read(_keyModelId)) ??
+      final apiKey = (await _driver
+              .read(_keyApiKey)
+              .timeout(const Duration(seconds: 5))) ??
+          '';
+      final voiceId = (await _driver
+              .read(_keyVoiceId)
+              .timeout(const Duration(seconds: 5))) ??
+          '';
+      final modelId = (await _driver
+              .read(_keyModelId)
+              .timeout(const Duration(seconds: 5))) ??
           AppConstants.elevenLabsDefaultModel;
       return ElevenLabsCredentials(
         apiKey: apiKey.trim(),
@@ -75,6 +84,12 @@ class SecureStore {
         modelId: modelId.trim().isEmpty
             ? AppConstants.elevenLabsDefaultModel
             : modelId.trim(),
+      );
+    } on TimeoutException {
+      return const ElevenLabsCredentials(
+        apiKey: '',
+        voiceId: '',
+        modelId: AppConstants.elevenLabsDefaultModel,
       );
     } on PlatformException catch (e) {
       await _recoverCorruptedStorage('Keystore read failed (${e.code})');
@@ -112,15 +127,19 @@ class SecureStore {
 
   Future<void> _recoverCorruptedStorage(String reason) async {
     try {
-      await _driver.deleteAll();
+      await _driver.deleteAll().timeout(const Duration(seconds: 4));
     } catch (_) {
       // Ignore secondary deletion errors.
     }
-    await _prefsRepo.setRaw(AppConstants.prefKeystoreRecovered, 'true');
-    await _eventLogRepo.log(
-      source: 'system',
-      status: 'error',
-      message: '$reason; cleared encrypted credentials safely.',
-    );
+    try {
+      await _prefsRepo.setRaw(AppConstants.prefKeystoreRecovered, 'true');
+      await _eventLogRepo.log(
+        source: 'system',
+        status: 'error',
+        message: '$reason; cleared encrypted credentials safely.',
+      );
+    } catch (_) {
+      // Never crash recovery if database logging is unavailable.
+    }
   }
 }

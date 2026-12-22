@@ -8,6 +8,7 @@ class AppDatabase {
   static const String dbFileName = 'kotha_local.db';
 
   static Database? _instance;
+  static Future<Database>? _openingFuture;
   static DatabaseFactory? _overrideFactory;
   static String? _overridePath;
 
@@ -25,10 +26,23 @@ class AppDatabase {
     _overridePath = null;
   }
 
-  static Future<Database> get instance async {
+  static Future<Database> get instance {
     final existing = _instance;
-    if (existing != null && existing.isOpen) return existing;
+    if (existing != null && existing.isOpen) return Future<Database>.value(existing);
+    final opening = _openingFuture;
+    if (opening != null) return opening;
 
+    final future = _open();
+    _openingFuture = future;
+    future.whenComplete(() {
+      if (identical(_openingFuture, future)) {
+        _openingFuture = null;
+      }
+    });
+    return future;
+  }
+
+  static Future<Database> _open() async {
     final factory = _overrideFactory ?? databaseFactory;
     final dbPath = _overridePath ?? p.join(await factory.getDatabasesPath(), dbFileName);
 
@@ -37,12 +51,16 @@ class AppDatabase {
       options: OpenDatabaseOptions(
         version: schemaVersion,
         onConfigure: (db) async {
-          await db.execute('PRAGMA foreign_keys = ON;');
-          await db.execute('PRAGMA busy_timeout = 5000;');
+          try {
+            await db.execute('PRAGMA foreign_keys = ON;');
+          } catch (_) {}
+          try {
+            await db.rawQuery('PRAGMA busy_timeout = 5000;');
+          } catch (_) {}
           try {
             await db.rawQuery('PRAGMA journal_mode = WAL;');
           } catch (_) {
-            // Some in-memory test configurations reject WAL pragma; keep running safely.
+            // Some Android ROMs or in-memory test configurations reject WAL pragma.
           }
         },
         onCreate: (db, version) async {
